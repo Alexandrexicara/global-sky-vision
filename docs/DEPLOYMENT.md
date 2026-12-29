@@ -8,7 +8,7 @@
 5. Wait for `/api/health`. The response must show `database: connected` before registering users.
 
 ## Neon
-Create a separate PostgreSQL project for GLOBAL SKY VISION in the preferred South America region if available. Do not point this app at another product's database. Apply `database/schema.sql` to its primary branch and use the pooled connection string as `DATABASE_URL`.
+A dedicated PostgreSQL project has been provisioned for GLOBAL SKY VISION in `aws-sa-east-1` (project ID `broad-grass-22414218`, database `global_sky_vision`, PostgreSQL 17). The initial eight application tables and indexes have been created and the pilot station plus labeled preview sources have been seeded. Use this project's pooled connection string as `DATABASE_URL`; do not point this app at another product's database.
 
 ## Netlify frontend
 1. Import the same GitHub repository into Netlify.
