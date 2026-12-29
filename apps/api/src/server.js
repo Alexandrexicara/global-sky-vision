@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 const {Pool}=pg;
 const app=express();
 app.set('trust proxy',1);
-app.use(helmet({crossOriginResourcePolicy:{policy:'cross-origin'},contentSecurityPolicy:{directives:{defaultSrc:[\"'self'\"],scriptSrc:[\"'self'\"],styleSrc:[\"'self'\",\"'unsafe-inline'\"],imgSrc:[\"'self'\",'data:','https:'],mediaSrc:[\"'self'\",'https:','blob:'],connectSrc:[\"'self'\",'https:'],fontSrc:[\"'self'\",'https:','data:'],objectSrc:[\"'none'\"],frameAncestors:[\"'none'\"]}}}));
+app.use(helmet({crossOriginResourcePolicy:{policy:'cross-origin'},contentSecurityPolicy:{directives:{defaultSrc:["'self'"],scriptSrc:["'self'"],styleSrc:["'self'","'unsafe-inline'"],imgSrc:["'self'",'data:','https:'],mediaSrc:["'self'",'https:','blob:'],connectSrc:["'self'",'https:'],fontSrc:["'self'",'https:','data:'],objectSrc:["'none'"],frameAncestors:["'none'"]}}}));
 const allowed=(process.env.CORS_ORIGINS||'').split(',').map(x=>x.trim()).filter(Boolean);
 app.use(cors({origin:(origin,cb)=>!origin||allowed.includes(origin)||(process.env.NODE_ENV!=='production'&&!allowed.length)?cb(null,true):cb(new Error('Origin not allowed')),credentials:true}));
 app.use(express.json({limit:'1mb'}));
