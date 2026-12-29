@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: global-sky-vision-api
+    name: global-sky-vision
     runtime: node
     region: virginia
     plan: free
