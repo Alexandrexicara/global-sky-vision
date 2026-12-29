@@ -1,0 +1,11 @@
+import express from 'express';
+import cors from 'cors';
+const app=express();app.use(cors());app.use(express.json());const port=Number(process.env.PORT||4000);
+const stations=[{id:'montes-claros-pilot',name:'Montes Claros pilot station',region:'Minas Gerais, Brazil',status:'planned',sourceType:'owned-telescope',notes:'Hardware and driver are not connected yet.'}];
+const sources=[{id:'demo-lunar',name:'Lunar demonstration panel',type:'demo',status:'demo',mode:'demo',live:false,description:'Illustrative content only.'},{id:'earth-observation-planned',name:'Earth observation providers',type:'satellite-imagery',status:'planned',mode:'satellite-product',live:false,description:'Provider integration not configured.'}];
+app.get('/api/health',(_q,r)=>r.json({ok:true,service:'global-sky-vision-api',status:'starter',now:new Date().toISOString()}));
+app.get('/api/v1/stations',(_q,r)=>r.json({items:stations,total:stations.length}));
+app.get('/api/v1/sources',(_q,r)=>r.json({items:sources,total:sources.length,notice:'Demo/planned records only. No live sources are connected.'}));
+app.get('/api/v1/observations',(_q,r)=>r.json({items:[],total:0,notice:'No physical station is connected.'}));
+app.post('/api/v1/control/requests',(_q,r)=>r.status(501).json({error:'CONTROL_NOT_CONFIGURED',message:'Remote control is disabled until a station, supported driver, authorization, safety interlocks and exclusive control lease are configured.'}));
+app.use((q,r)=>r.status(404).json({error:'NOT_FOUND',path:q.path}));app.listen(port,'0.0.0.0',()=>console.log('GLOBAL SKY VISION API listening on '+port));
