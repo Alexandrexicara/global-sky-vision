@@ -2,6 +2,7 @@ services:
   - type: web
     name: global-sky-vision-api
     runtime: node
+    region: virginia
     plan: free
     buildCommand: npm install
     startCommand: npm --workspace @gsv/api start
