@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: global-sky-vision-api
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm --workspace @gsv/api start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: STATION_AGENT_TOKEN
+        generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
