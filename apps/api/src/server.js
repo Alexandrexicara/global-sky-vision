@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS sources(id uuid PRIMARY KEY DEFAULT gen_random_uuid()
 CREATE TABLE IF NOT EXISTS observations(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid REFERENCES users(id),source_id uuid REFERENCES sources(id),target text,media_url text,media_type text,metadata jsonb NOT NULL DEFAULT '{}',captured_at timestamptz,created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS bookings(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid NOT NULL REFERENCES users(id),station_id uuid NOT NULL REFERENCES stations(id),device_id uuid REFERENCES devices(id),starts_at timestamptz NOT NULL,ends_at timestamptz NOT NULL,status text NOT NULL DEFAULT 'requested',created_at timestamptz NOT NULL DEFAULT now(),CHECK(ends_at>starts_at));
 CREATE TABLE IF NOT EXISTS control_leases(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),device_id uuid NOT NULL REFERENCES devices(id),user_id uuid NOT NULL REFERENCES users(id),expires_at timestamptz NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
-CREATE UNIQUE INDEX IF NOT EXISTS one_active_control_lease_per_device ON control_leases(device_id) WHERE expires_at>now();
+CREATE INDEX IF NOT EXISTS control_leases_expiry_idx ON control_leases(device_id,expires_at);
 CREATE TABLE IF NOT EXISTS audit_logs(id bigserial PRIMARY KEY,user_id uuid REFERENCES users(id),station_id uuid REFERENCES stations(id),device_id uuid REFERENCES devices(id),action text NOT NULL,details jsonb NOT NULL DEFAULT '{}',created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS sources_public_idx ON sources(public,status);
 CREATE INDEX IF NOT EXISTS bookings_station_time_idx ON bookings(station_id,starts_at,ends_at);
