@@ -6,7 +6,7 @@ root.querySelectorAll('.tile').forEach(t=>t.onclick=()=>{focus=+t.dataset.i;rend
 render();
 
 // API-backed account flow and source registry.
-const API=(import.meta.env.VITE_API_URL||'').replace(/\/$/,'');
+const API=(import.meta.env.VITE_API_URL||'https://global-sky-vision.onrender.com').replace(/\/$/,'');
 let currentUser=null;
 const tokenKey='gsv_access_token';
 function authDialog(){
