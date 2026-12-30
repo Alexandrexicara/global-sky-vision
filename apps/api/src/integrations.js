@@ -1,10 +1,58 @@
 import express from 'express';
+import jwt from 'jsonwebtoken';
 
 const router = express.Router();
 const STAC = 'https://stac.dataspace.copernicus.eu/v1';
 const LCO_PORTAL = 'https://observe.lco.global';
+
+const LCO_API = 'https://observe.lco.global/api';
+function requireAdmin(req, res, next) {
+  const token = (req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+  if (!token || !process.env.JWT_SECRET) return res.status(401).json({ error: 'AUTH_REQUIRED' });
+  try {
+    const user = jwt.verify(token, process.env.JWT_SECRET);
+    if (user.role !== 'admin') return res.status(403).json({ error: 'ADMIN_REQUIRED' });
+    req.localUser = user;
+    next();
+  } catch {
+    return res.status(401).json({ error: 'INVALID_TOKEN' });
+  }
+}
+async function lcoRequest(path, options = {}) {
+  if (!process.env.LCO_API_TOKEN) {
+    const error = new Error('LCO_PARTNER_ACCESS_REQUIRED');
+    error.status = 424;
+    throw error;
+  }
+  const response = await fetch(LCO_API + path, {
+    ...options,
+    headers: {
+      accept: 'application/json',
+      authorization: 'Token ' + process.env.LCO_API_TOKEN,
+      ...(options.body ? { 'content-type': 'application/json' } : {}),
+      ...(options.headers || {})
+    },
+    signal: AbortSignal.timeout(20000)
+  });
+  const raw = await response.text();
+  let data;
+  try { data = raw ? JSON.parse(raw) : {}; } catch { data = { message: 'Provider returned a non-JSON response.' }; }
+  if (!response.ok) {
+    const error = new Error('LCO_UPSTREAM_ERROR');
+    error.status = response.status;
+    error.providerResponse = data;
+    throw error;
+  }
+  return data;
+}
+function lcoError(res, error) {
+  if (error.message === 'LCO_PARTNER_ACCESS_REQUIRED') return res.status(424).json({ error: error.message, message: 'O token oficial da LCO ainda não foi fornecido. Crie uma conta, obtenha o token no perfil do Observation Portal e cadastre LCO_API_TOKEN no Render.' });
+  if (error.message === 'LCO_UPSTREAM_ERROR') return res.status(502).json({ error: error.message, providerStatus: error.status, providerResponse: error.providerResponse });
+  return res.status(502).json({ error: 'LCO_UNAVAILABLE', message: 'A API da LCO não respondeu. Tente novamente.' });
+}
+
 const PARTNERS = [
-  { id: 'lco', name: 'Las Cumbres Observatory', category: 'robotic-telescope-network', status: process.env.LCO_API_TOKEN ? 'credentials-configured-needs-validation' : 'awaiting-partner-access', access: 'proposal-and-allocated-observing-time', contact: 'science-support@lco.global', commercialContact: 'image_use@lco.global', portal: LCO_PORTAL, docs: 'https://api-beta.lco.global/' },
+  { id: 'lco', name: 'Las Cumbres Observatory', category: 'robotic-telescope-network', status: process.env.LCO_API_TOKEN ? 'credentials-configured-needs-validation' : 'awaiting-partner-access', access: 'proposal-and-allocated-observing-time', contact: 'science-support@lco.global', commercialContact: 'image_use@lco.global', portal: LCO_PORTAL, docs: 'https://developers.lco.global/' },
   { id: 'slooh', name: 'Slooh', category: 'remote-telescope-network', status: 'partner-application-required', contact: 'marketing@slooh.com', portal: 'https://slooh.com/partner-application', docs: 'https://slooh.com/partner-application' },
   { id: 'itelescope', name: 'iTelescope', category: 'remote-telescope-network', status: 'commercial-api-terms-to-confirm', contact: 'support@itelescope.net', portal: 'https://www.itelescope.net/', docs: 'https://www.itelescope.net/legal' }
 ];
@@ -23,6 +71,54 @@ router.get('/status', (_req, res) => {
 
 router.get('/partners', (_req, res) => {
   res.json({ partners: PARTNERS.map(({ id, name, category, status, access, contact, commercialContact, portal, docs }) => ({ id, name, category, status, access, contact, commercialContact, portal, docs })) });
+});
+
+
+router.get('/lco/profile', requireAdmin, async (_req, res) => {
+  try {
+    const data = await lcoRequest('/profile/');
+    res.json({ provider: 'Las Cumbres Observatory', profile: data });
+  } catch (error) { lcoError(res, error); }
+});
+router.get('/lco/proposals', requireAdmin, async (_req, res) => {
+  try {
+    const data = await lcoRequest('/proposals/');
+    res.json({ provider: 'Las Cumbres Observatory', ...data });
+  } catch (error) { lcoError(res, error); }
+});
+router.get('/lco/requestgroups', requireAdmin, async (req, res) => {
+  const params = new URLSearchParams();
+  for (const key of ['state', 'proposal', 'target', 'limit', 'offset', 'created_after', 'created_before']) {
+    const value = req.query[key];
+    if (value !== undefined) params.set(key, String(value).slice(0, 120));
+  }
+  try {
+    const data = await lcoRequest('/requestgroups/?' + params.toString());
+    res.json({ provider: 'Las Cumbres Observatory', ...data });
+  } catch (error) { lcoError(res, error); }
+});
+router.post('/lco/requestgroups/validate', requireAdmin, async (req, res) => {
+  const body = req.body || {};
+  if (!body.name || !body.proposal || !Array.isArray(body.requests) || !body.requests.length) return res.status(400).json({ error: 'INVALID_REQUEST_GROUP', message: 'Informe name, proposal e ao menos uma request.' });
+  try {
+    const data = await lcoRequest('/requestgroups/validate/', { method: 'POST', body: JSON.stringify(body) });
+    res.json({ provider: 'Las Cumbres Observatory', validation: data });
+  } catch (error) { lcoError(res, error); }
+});
+router.post('/lco/requestgroups', requireAdmin, async (req, res) => {
+  const body = req.body || {};
+  if (!body.name || !body.proposal || !Array.isArray(body.requests) || !body.requests.length || !['NORMAL', 'RAPID_RESPONSE', 'TIME_CRITICAL'].includes(body.observation_type) || !['SINGLE', 'MANY'].includes(body.operator)) return res.status(400).json({ error: 'INVALID_REQUEST_GROUP', message: 'Informe name, proposal, observation_type, operator e requests válidos.' });
+  try {
+    const data = await lcoRequest('/requestgroups/', { method: 'POST', body: JSON.stringify(body) });
+    res.status(201).json({ provider: 'Las Cumbres Observatory', requestGroup: data, notice: 'A solicitação foi enviada à LCO; isso não garante horário de execução. Consulte o status do request group.' });
+  } catch (error) { lcoError(res, error); }
+});
+router.post('/lco/requestgroups/:id/cancel', requireAdmin, async (req, res) => {
+  if (!/^\\d+$/.test(req.params.id)) return res.status(400).json({ error: 'INVALID_REQUEST_GROUP_ID' });
+  try {
+    const data = await lcoRequest('/requestgroups/' + req.params.id + '/cancel/', { method: 'POST' });
+    res.json({ provider: 'Las Cumbres Observatory', requestGroup: data });
+  } catch (error) { lcoError(res, error); }
 });
 
 router.get('/copernicus/collections', async (_req, res) => {
