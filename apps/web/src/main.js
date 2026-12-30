@@ -18,7 +18,7 @@ function renderAuthPage(mode='login'){
 }
 function refreshAuthButton(){const b=document.querySelector('#auth-open');if(!b)return;const token=localStorage.getItem(tokenKey);b.textContent=currentUser?'Hi, '+currentUser.name+' · Sign out':token?'Account · Sign out':'Entrar / Criar conta';b.onclick=()=>{if(token){localStorage.removeItem(tokenKey);currentUser=null;refreshAuthButton();}else{location.hash='#/entrar';}};}
 
-async function loadRemoteSources(){if(!API)return;try{const r=await fetch(API+'/api/v1/sources');if(!r.ok)return;const data=await r.json();if(!data.items?.length)return;cards=data.items.slice(0,4).map(s=>[s.name,s.target||s.type,String(s.status||'PLANNED').toUpperCase(),s.description||'Registered source. Viewer connection depends on provider configuration.',s.metadata?.imageUrl||'']);render();}catch(e){console.warn('Source registry unavailable; showing preview sources.',e);}}
+async function loadRemoteSources(){if(!API||location.hash==='#/cadastro'||location.hash==='#/entrar')return;try{const r=await fetch(API+'/api/v1/sources');if(!r.ok)return;const data=await r.json();if(!data.items?.length)return;cards=data.items.slice(0,4).map(s=>[s.name,s.target||s.type,String(s.status||'PLANNED').toUpperCase(),s.description||'Registered source. Viewer connection depends on provider configuration.',s.metadata?.imageUrl||'']);render();}catch(e){console.warn('Source registry unavailable; showing preview sources.',e);}}
 if(location.hash==='#/cadastro')renderAuthPage('register');else if(location.hash==='#/entrar')renderAuthPage('login');
 refreshAuthButton();
 const savedToken=localStorage.getItem(tokenKey);
