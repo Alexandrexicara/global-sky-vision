@@ -6,6 +6,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import pg from 'pg';
 import { randomUUID } from 'node:crypto';
+import integrationRoutes from './integrations.js';
 
 const {Pool}=pg;
 const app=express();
@@ -15,6 +16,7 @@ const allowed=(process.env.CORS_ORIGINS||'').split(',').map(x=>x.trim()).filter(
 app.use(cors({origin:(origin,cb)=>!origin||allowed.includes(origin)||(process.env.NODE_ENV!=='production'&&!allowed.length)?cb(null,true):cb(new Error('Origin not allowed')),credentials:true}));
 app.use(express.json({limit:'1mb'}));
 app.use(rateLimit({windowMs:15*60*1000,limit:300,standardHeaders:true,legacyHeaders:false}));
+app.use('/api/v1/integrations',rateLimit({windowMs:60*1000,limit:30,standardHeaders:true,legacyHeaders:false}),integrationRoutes);
 const port=Number(process.env.PORT||4000);
 const pool=process.env.DATABASE_URL?new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.DATABASE_SSL==='false'?false:{rejectUnauthorized:false},max:10}):null;
 const schema=`
