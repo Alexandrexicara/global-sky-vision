@@ -1,30 +1,28 @@
-# Monitoramento Global — integrações e credenciais
+# Monitoramento Global — Terra e espaço
 
-A API de monitoramento fica em `/api/v1/monitoring`. As rotas públicas disponíveis são:
-- `GET /status`
-- `GET /satellites?group=active&search=&limit=100`
-- `GET /asteroids?start=YYYY-MM-DD&end=YYYY-MM-DD` (máximo 7 dias)
-- `GET /aircraft?lamin=-..&lomin=-..&lamax=..&lomax=..` (bbox máximo 20° por eixo)
-- `GET /ships` (retorna explicitamente credencial pendente até ativação do stream AIS)
+API: `/api/v1/monitoring`
 
-## Variáveis para cadastrar no Render
+## Módulos
+- `GET /status`: situação das fontes.
+- `GET /satellites?group=active&search=&limit=100`: catálogo orbital CelesTrak; posição calculada pelo backend via TLE/GP e satellite.js.
+- `GET /asteroids?start=YYYY-MM-DD&end=YYYY-MM-DD`: asteroides e objetos próximos da Terra, até sete dias.
+- `GET /earth-events?days=30`: eventos naturais e ambientais globais via NASA EONET (incêndios, tempestades, vulcões e outros eventos catalogados).
+- `GET /solar-activity?start=YYYY-MM-DD&end=YYYY-MM-DD`: erupções solares, ejeções de massa coronal e tempestades geomagnéticas via NASA DONKI, até 30 dias.
+- Copernicus STAC já está integrado em `/api/v1/integrations/copernicus` para catálogo e busca de produtos Sentinel.
 
-| Variável | Obrigatória | Uso |
+## Credenciais no Render
+| Variável | Obrigatória | Obtenção |
 |---|---|---|
-| `NASA_API_KEY` | Recomendada | API NASA/JPL para objetos próximos da Terra. Sem ela, a API usa `DEMO_KEY`, com limite baixo. Obtenha gratuitamente em https://api.nasa.gov/ |
-| `AISSTREAM_API_KEY` | Sim, para navios | Chave do serviço AISStream: https://aisstream.io/ . A chave não será exposta no frontend. A integração de streaming permanece pendente de validação da chave e da cobertura. |
-| `CELESTRAK` | Não existe variável | Catálogo público CelesTrak, sem chave: https://celestrak.org/ |
-| `ADSB` | Não existe variável | Feed comunitário adsb.lol, sem chave; sujeito a cobertura, disponibilidade e fair use: https://adsb.lol/ |
+| `NASA_API_KEY` | Recomendada para maior limite | Chave gratuita em https://api.nasa.gov/ . Sem ela, usa DEMO_KEY com limites restritos. |
 
-Não cadastre segredos no GitHub nem no frontend. Não envie valores de chaves em mensagens públicas.
+CelesTrak, NASA EONET e Copernicus STAC não exigem chave para os endpoints públicos usados aqui. Nunca coloque credenciais no frontend ou no GitHub.
 
-## Fontes e limites
-- Satélites: CelesTrak GP/TLE. A posição geográfica é calculada pelo backend usando os elementos orbitais e `satellite.js`; não é telemetria direta. Elementos antigos reduzem a precisão.
-- Asteroides: NASA/JPL NEO Feed, com data de aproximação, distância, velocidade e indicador de potencial periculosidade. Isso não é previsão de impacto.
-- Aeronaves: adsb.lol / ADS-B comunitário. Cobertura não é universal, nem substitui controle de tráfego aéreo.
-- Navios: AISStream. Requer chave; cobertura depende de receptores AIS e permissões do serviço. O endpoint não retorna dados fictícios enquanto a integração de streaming não estiver validada.
-- Terra: Copernicus STAC já integrado para descoberta de produtos Sentinel. Produtos são imagens/dados com horário de aquisição, não vídeo ao vivo.
-- Lixo espacial: o catálogo orbital CelesTrak pode ser filtrado e expandido para objetos catalogados; a precisão e a cobertura dependem dos elementos públicos disponíveis.
+## Limites e transparência
+- Satélites: elementos orbitais públicos (TLE/GP); a posição é propagada/calculada, não telemetria instantânea. A precisão cai com a idade dos elementos.
+- Asteroides: previsões de aproximação NASA/JPL; objeto potencialmente perigoso não significa colisão iminente.
+- Eventos da Terra: catálogo de eventos e observações, não sensor próprio nem garantia de cobertura global em tempo real.
+- Atividade solar: registros DONKI de eventos de clima espacial.
+- Sentinel/Copernicus: produtos de observação da Terra com data/hora de aquisição; não são vídeo ao vivo.
+- Dados públicos ainda têm termos, atribuição, limites e licenças. Verificar condições de redistribuição e uso comercial antes de monetizar.
 
-## Segurança, uso e conformidade
-Dados públicos não significam licença irrestrita de redistribuição. Verifique termos, atribuição, limites e uso comercial de cada provedor antes de revender ou republicar. Os feeds são informativos e não devem ser usados para navegação, despacho, controle de aeronaves/navios ou decisões de segurança crítica.
+O produto é informativo e não substitui alertas oficiais, serviços de defesa planetária, meteorologia ou sistemas de segurança.
