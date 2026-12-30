@@ -7,7 +7,7 @@ const LCO_PORTAL = 'https://observe.lco.global';
 
 const LCO_API = 'https://observe.lco.global/api';
 function requireAdmin(req, res, next) {
-  const token = (req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   if (!token || !process.env.JWT_SECRET) return res.status(401).json({ error: 'AUTH_REQUIRED' });
   try {
     const user = jwt.verify(token, process.env.JWT_SECRET);
@@ -114,7 +114,7 @@ router.post('/lco/requestgroups', requireAdmin, async (req, res) => {
   } catch (error) { lcoError(res, error); }
 });
 router.post('/lco/requestgroups/:id/cancel', requireAdmin, async (req, res) => {
-  if (!/^\\d+$/.test(req.params.id)) return res.status(400).json({ error: 'INVALID_REQUEST_GROUP_ID' });
+  if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'INVALID_REQUEST_GROUP_ID' });
   try {
     const data = await lcoRequest('/requestgroups/' + req.params.id + '/cancel/', { method: 'POST' });
     res.json({ provider: 'Las Cumbres Observatory', requestGroup: data });
