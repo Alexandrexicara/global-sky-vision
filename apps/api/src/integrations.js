@@ -42,10 +42,10 @@ router.post('/copernicus/search', async (req, res) => {
   const allowedCollections = new Set(['sentinel-2-l2a', 'sentinel-2-l1c', 'sentinel-1-grd', 'sentinel-3-olci-l1b', 'sentinel-3-olci-l2']);
   if (!allowedCollections.has(collection)) return res.status(400).json({ error: 'UNSUPPORTED_COLLECTION' });
   if (!Array.isArray(bbox) || bbox.length !== 4 || !bbox.every(Number.isFinite) || bbox[0] < -180 || bbox[2] > 180 || bbox[1] < -90 || bbox[3] > 90 || bbox[0] >= bbox[2] || bbox[1] >= bbox[3]) return res.status(400).json({ error: 'INVALID_BBOX', message: 'bbox deve ser [longitude_min, latitude_min, longitude_max, latitude_max].' });
-  if (datetime && (typeof datetime !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}(T[^/]+Z)?\\/\\d{4}-\\d{2}-\\d{2}(T[^/]+Z)?$/.test(datetime))) return res.status(400).json({ error: 'INVALID_DATETIME_RANGE' });
+  if (datetime && (typeof datetime !== 'string' || !/^\d{4}-\d{2}-\d{2}(T[^/]+Z)?\/\d{4}-\d{2}-\d{2}(T[^/]+Z)?$/.test(datetime))) return res.status(400).json({ error: 'INVALID_DATETIME_RANGE' });
   const safeLimit = Math.min(20, Math.max(1, Number.parseInt(limit, 10) || 10));
   try {
-    const response = await fetch(STAC + '/search', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/geo+json, application/json' }, body: JSON.stringify({ collections: [collection], bbox, ...(datetime ? { datetime } : {}), limit: safeLimit, sortby: [{ field: 'properties.datetime', direction: 'desc' }] }), signal: AbortSignal.timeout(20000) });
+    const response = await fetch(STAC + '/search', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/geo+json, application/json' }, body: JSON.stringify({ collections: [collection], bbox, ...(datetime ? { datetime } : {}), limit: safeLimit }), signal: AbortSignal.timeout(20000) });
     if (!response.ok) return res.status(502).json({ error: 'COPERNICUS_UPSTREAM_ERROR', upstreamStatus: response.status });
     const data = await response.json();
     const items = (data.features || []).map(f => ({ id: f.id, collection: f.collection, datetime: f.properties?.datetime, platform: f.properties?.platform, instrument: f.properties?.instruments, cloudCover: f.properties?.['eo:cloud_cover'], bbox: f.bbox, geometry: f.geometry, assets: Object.fromEntries(Object.entries(f.assets || {}).map(([k, v]) => [k, { title: v.title, type: v.type, href: v.href, roles: v.roles }])) }));
