@@ -24,15 +24,15 @@ const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const SOURCES = {
   satellites: { name: 'CelesTrak GP catalog', url: 'https://celestrak.org/NORAD/elements/gp.php', auth: 'none', type: 'public-orbital-elements' },
   asteroids: { name: 'NASA/JPL CNEOS NEO API', url: 'https://api.nasa.gov/neo/rest/v1/feed', auth: 'NASA_API_KEY optional; DEMO_KEY fallback', type: 'near-earth-object-close-approach-data' },
-  aircraft: { name: 'adsb.lol', url: 'https://api.adsb.lol/v2', auth: 'none; fair-use and rate limits apply', type: 'community ADS-B positions' },
-  ships: { name: 'AISStream / AIS providers', url: 'https://aisstream.io/', auth: 'AISSTREAM_API_KEY required; websocket stream integration pending validation', type: 'AIS vessel positions' }
+  earth: { name: 'NASA EONET', url: 'https://eonet.gsfc.nasa.gov/api/v3/events', auth: 'none', type: 'natural events affecting Earth' },
+  solar: { name: 'NASA DONKI', url: 'https://api.nasa.gov/DONKI', auth: 'NASA_API_KEY recommended', type: 'space weather and solar activity' }
 };
 router.get('/status', (_req, res) => res.json({
   modules: [
     { id: 'satellites', ...SOURCES.satellites, status: 'public-catalog-ready', credentialsConfigured: true, dataMode: 'orbital-elements-and-calculated-position' },
     { id: 'asteroids', ...SOURCES.asteroids, status: 'public-api-ready', credentialsConfigured: Boolean(process.env.NASA_API_KEY), dataMode: 'close-approach-predictions' },
-    { id: 'aircraft', ...SOURCES.aircraft, status: 'public-feed-ready', credentialsConfigured: true, dataMode: 'community-receiver-observations' },
-    { id: 'ships', ...SOURCES.ships, status: process.env.AISSTREAM_API_KEY ? 'credential-present-adapter-validation-required' : 'awaiting-api-key', credentialsConfigured: Boolean(process.env.AISSTREAM_API_KEY), dataMode: 'AIS-receiver-observations' },
+    { id: 'earth-events', ...SOURCES.earth, status: 'public-api-ready', credentialsConfigured: true, dataMode: 'natural-events-and-environmental-monitoring' },
+    { id: 'solar-activity', ...SOURCES.solar, status: 'public-api-ready', credentialsConfigured: Boolean(process.env.NASA_API_KEY), dataMode: 'space-weather-events' },
     { id: 'earth-observation', name: 'Copernicus Data Space', status: 'catalog-ready', credentialsConfigured: false, dataMode: 'satellite-products-not-live-video' }
   ],
   disclaimer: 'Coverage, latency, accuracy and redistribution rights depend on each source. No source is represented as globally complete.'
@@ -84,26 +84,36 @@ router.get('/asteroids', async (req, res) => {
   }
 });
 
-router.get('/aircraft', async (req, res) => {
-  const { lamin, lomin, lamax, lomax } = req.query;
-  if (![lamin,lomin,lamax,lomax].every(finite)) return res.status(400).json({ error: 'BBOX_REQUIRED', message: 'Informe lamin, lomin, lamax e lomax (latitude/longitude).' });
-  const box = { lamin: Number(lamin), lomin: Number(lomin), lamax: Number(lamax), lomax: Number(lomax) };
-  if (box.lamin < -90 || box.lamax > 90 || box.lamin >= box.lamax || box.lomin < -180 || box.lomax > 180 || box.lomin >= box.lomax || box.lamax - box.lamin > 20 || box.lomax - box.lomin > 20) return res.status(400).json({ error: 'INVALID_BBOX', message: 'Área inválida. Limite máximo: 20° por eixo.' });
+router.get('/earth-events', async (req, res) => {
+  const days = clamp(Number.parseInt(req.query.days, 10) || 30, 1, 365);
+  const category = String(req.query.category || '').slice(0, 80);
   try {
-    const data = await cached('aircraft:' + Object.values(box).join(','), 15000, () => getJson('https://api.adsb.lol/v2/lat/' + box.lamin + '/lon/' + box.lomin + '/dist/' + Math.max(1, Math.round(Math.hypot(box.lamax-box.lamin, box.lomax-box.lomin) * 60)), 15000));
-    const aircraft = (data.ac || []).filter(a => finite(a.lat) && finite(a.lon) && a.lat >= box.lamin && a.lat <= box.lamax && a.lon >= box.lomin && a.lon <= box.lomax).map(a => ({ hex: a.hex, callsign: String(a.flight || '').trim(), registration: a.r, aircraftType: a.t, latitude: a.lat, longitude: a.lon, altitudeFeet: a.alt_baro, groundSpeedKnots: a.gs, trackDeg: a.track, verticalRateFpm: a.baro_rate, squawk: a.squawk, onGround: a.alt_baro === 'ground', lastSeenSeconds: a.seen, source: 'adsb.lol' }));
-    res.set('Cache-Control', 'public, max-age=10');
-    res.json({ source: SOURCES.aircraft, count: aircraft.length, aircraft, fetchedAt: new Date().toISOString(), notice: 'Dados ADS-B comunitários: nem todas as aeronaves transmitem ou são recebidas em todas as regiões. Não é serviço de controle de tráfego aéreo.' });
+    const data = await cached('eonet:' + days + ':' + category, 10 * 60 * 1000, () => getJson('https://eonet.gsfc.nasa.gov/api/v3/events?status=open&days=' + days + '&limit=500' + (category ? '&category=' + encodeURIComponent(category) : '')));
+    const events = (data.events || []).map(e => ({ id: e.id, title: e.title, description: e.description, categories: e.categories, sources: e.sources, geometry: e.geometry?.slice(-1).map(g => ({ date: g.date, type: g.type, coordinates: g.coordinates })) }));
+    res.set('Cache-Control', 'public, max-age=300');
+    res.json({ source: SOURCES.earth, count: events.length, events, categories: data.categories || [], notice: 'Eventos naturais e ambientais observados por fontes oficiais; horários e áreas dependem da atualização dos provedores.' });
   } catch (error) {
-    res.status(502).json({ error: 'AIRCRAFT_FEED_UNAVAILABLE', upstreamStatus: error.status || null });
+    res.status(502).json({ error: 'EARTH_EVENTS_UNAVAILABLE', upstreamStatus: error.status || null });
   }
 });
 
-router.get('/ships', (_req, res) => res.status(424).json({
-  error: 'AIS_PROVIDER_CREDENTIALS_REQUIRED',
-  source: SOURCES.ships,
-  credentials: ['AISSTREAM_API_KEY'],
-  message: 'A integração AIS depende de chave e autorização do provedor. O adaptador de streaming será ativado após validar a chave e a cobertura contratada. Nenhuma posição de navio será inventada.'
-}));
+router.get('/solar-activity', async (req, res) => {
+  const start = String(req.query.start || new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10));
+  const end = String(req.query.end || new Date().toISOString().slice(0, 10));
+  const valid = s => /^\\d{4}-\\d{2}-\\d{2}$/.test(s) && Number.isFinite(Date.parse(s));
+  if (!valid(start) || !valid(end) || end < start || (Date.parse(end) - Date.parse(start)) / 86400000 > 30) return res.status(400).json({ error: 'INVALID_DATE_RANGE', message: 'Use datas válidas em intervalo máximo de 30 dias.' });
+  const key = process.env.NASA_API_KEY || 'DEMO_KEY';
+  try {
+    const [flares, cmes, gst] = await Promise.all([
+      cached('donki-flr:' + start + ':' + end, 10 * 60 * 1000, () => getJson('https://api.nasa.gov/DONKI/FLR?startDate=' + start + '&endDate=' + end + '&api_key=' + encodeURIComponent(key))),
+      cached('donki-cme:' + start + ':' + end, 10 * 60 * 1000, () => getJson('https://api.nasa.gov/DONKI/CME?startDate=' + start + '&endDate=' + end + '&api_key=' + encodeURIComponent(key))),
+      cached('donki-gst:' + start + ':' + end, 10 * 60 * 1000, () => getJson('https://api.nasa.gov/DONKI/GST?startDate=' + start + '&endDate=' + end + '&api_key=' + encodeURIComponent(key)))
+    ]);
+    res.set('Cache-Control', 'public, max-age=300');
+    res.json({ source: SOURCES.solar, period: { start, end }, solarFlares: flares, coronalMassEjections: cmes, geomagneticStorms: gst, keyMode: key === 'DEMO_KEY' ? 'NASA_DEMO_KEY_RATE_LIMITED' : 'NASA_API_KEY', notice: 'Dados de clima espacial e atividade solar; não são previsões determinísticas de impacto local.' });
+  } catch (error) {
+    res.status(502).json({ error: 'SOLAR_ACTIVITY_UNAVAILABLE', upstreamStatus: error.status || null, message: 'Verifique NASA_API_KEY no Render ou tente novamente.' });
+  }
+});
 
 export default router;
