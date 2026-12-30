@@ -7,6 +7,7 @@ import jwt from 'jsonwebtoken';
 import pg from 'pg';
 import { randomUUID } from 'node:crypto';
 import integrationRoutes from './integrations.js';
+import monitoringRoutes from './monitoring.js';
 
 const {Pool}=pg;
 const app=express();
@@ -17,6 +18,7 @@ app.use(cors({origin:(origin,cb)=>!origin||allowed.includes(origin)||(process.en
 app.use(express.json({limit:'1mb'}));
 app.use(rateLimit({windowMs:15*60*1000,limit:300,standardHeaders:true,legacyHeaders:false}));
 app.use('/api/v1/integrations',rateLimit({windowMs:60*1000,limit:30,standardHeaders:true,legacyHeaders:false}),integrationRoutes);
+app.use('/api/v1/monitoring',rateLimit({windowMs:60*1000,limit:45,standardHeaders:true,legacyHeaders:false}),monitoringRoutes);
 const port=Number(process.env.PORT||4000);
 const pool=process.env.DATABASE_URL?new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.DATABASE_SSL==='false'?false:{rejectUnauthorized:false},max:10}):null;
 const schema=`
